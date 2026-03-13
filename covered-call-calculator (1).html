@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Covered Call Analyzer — INR</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg0:    #f4f1eb;
+    --bg1:    #fffdf8;
+    --bg2:    #edeae2;
+    --card:   #ffffff;
+    --border: #ddd8cc;
+    --border2:#c8c2b4;
+    --ink:    #1e1c18;
+    --sub:    #5a5650;
+    --muted:  #9a9488;
+    --accent: #1a6b5a;
+    --green:  #1a7a4a;
+    --red:    #c0392b;
+    --amber:  #b45309;
+    --purple: #6b4fa0;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg0);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  .bg-layer {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  }
+  .bg-layer::before {
+    content: '';
+    position: absolute; top: -20%; left: -10%;
+    width: 70%; height: 70%;
+    background: radial-gradient(ellipse at center, rgba(26,107,90,0.08) 0%, transparent 60%);
+  }
+  .bg-layer::after {
+    content: '';
+    position: absolute; bottom: -10%; right: -5%;
+    width: 65%; height: 60%;
+    background: radial-gradient(ellipse at center, rgba(180,83,9,0.06) 0%, transparent 60%);
+  }
+  .bg-dots {
+    position: absolute; inset: 0;
+    background-image: radial-gradient(circle, rgba(0,0,0,0.05) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  .bg-lines {
+    position: absolute; inset: 0;
+    background-image: repeating-linear-gradient(
+      -45deg, transparent, transparent 60px,
+      rgba(0,0,0,0.018) 60px, rgba(0,0,0,0.018) 61px
+    );
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1060px; margin: 0 auto; padding: 36px 24px 40px; }
+
+  .header-top {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
+    padding-bottom: 20px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+  }
+  .logo-area h1 {
+    font-size: 34px; font-weight: 800; letter-spacing: -1px; line-height: 1;
+    background: linear-gradient(135deg, #1e1c18 20%, #1a6b5a 70%, #b45309 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  }
+  .logo-area .tagline {
+    font-family: 'Fira Code', monospace;
+    font-size: 10px; letter-spacing: 2.5px; text-transform: uppercase;
+    color: var(--sub); margin-top: 8px;
+  }
+  .badge-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(26,107,90,0.08); border: 1px solid rgba(26,107,90,0.25);
+    border-radius: 20px; padding: 5px 14px;
+    font-family: 'Fira Code', monospace; font-size: 10px;
+    color: var(--accent); letter-spacing: 1px;
+  }
+  .badge-chip .dot {
+    width: 6px; height: 6px; background: var(--green); border-radius: 50%;
+    animation: blink 2s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+
+  .stock-strip {
+    display: flex; align-items: center; gap: 16px;
+    padding: 13px 20px;
+    background: rgba(26,107,90,0.06); border: 1px solid rgba(26,107,90,0.18);
+    border-radius: 12px; margin-bottom: 28px;
+  }
+  .strip-label {
+    font-family: 'Inter', sans-serif; font-size: 10px; font-weight: 600;
+    letter-spacing: 1px; text-transform: uppercase; color: var(--sub); white-space: nowrap;
+  }
+  .stock-strip input[type=text] {
+    flex: 1; background: transparent; border: none; outline: none;
+    font-family: 'Inter', sans-serif;
+    font-size: 20px; font-weight: 800; color: var(--accent); letter-spacing: 1px;
+  }
+  .stock-strip input[type=text]::placeholder { color: var(--muted); font-weight: 400; font-size: 16px; }
+  .expiry-group {
+    display: flex; align-items: center; gap: 10px;
+    padding-left: 20px; border-left: 1px solid var(--border);
+  }
+  .expiry-group input[type=date] {
+    background: transparent; border: none; outline: none;
+    font-family: 'Fira Code', monospace; font-size: 13px;
+    font-weight: 600; color: var(--amber); cursor: pointer; color-scheme: light;
+  }
+
+  .layout { display: grid; grid-template-columns: 295px 1fr; gap: 20px; align-items: start; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 22px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.07), 0 1px 3px rgba(0,0,0,0.05);
+  }
+  .card + .card { margin-top: 16px; }
+  .sec-title {
+    font-family: 'Fira Code', monospace; font-size: 10px;
+    letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted);
+    margin-bottom: 18px; display: flex; align-items: center; gap: 8px;
+  }
+  .sec-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  .field { margin-bottom: 13px; }
+  .field label {
+    display: block; font-family: 'Inter', sans-serif;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.3px; text-transform: uppercase;
+    color: var(--sub); margin-bottom: 6px;
+  }
+  .field-row {
+    display: flex; align-items: stretch; border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden; background: var(--bg1);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .field-row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(107,159,255,0.15); }
+  .pfx {
+    display: flex; align-items: center; padding: 0 12px;
+    background: var(--bg2); font-family: 'Fira Code', monospace;
+    font-size: 13px; color: var(--muted); border-right: 1px solid var(--border); user-select: none;
+  }
+  input[type=number] {
+    flex: 1; border: none; outline: none; background: transparent;
+    font-family: 'Fira Code', monospace; font-size: 14px; font-weight: 500;
+    color: var(--ink); padding: 10px 12px; -moz-appearance: textfield;
+  }
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+  .formula-block { display: flex; flex-direction: column; gap: 7px; }
+  .formula-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--bg1); border: 1px solid var(--border);
+    border-radius: 9px; padding: 11px 14px; transition: border-color 0.2s;
+  }
+  .formula-row:hover { border-color: var(--border2); }
+  .formula-row.hl-green  { border-left: 3px solid var(--green);  background: rgba(26,122,74,0.06); }
+  .formula-row.hl-amber  { border-left: 3px solid var(--amber);  background: rgba(180,83,9,0.06); }
+  .formula-row.hl-red    { border-left: 3px solid var(--red);    background: rgba(192,57,43,0.06); }
+  .formula-row.hl-blue   { border-left: 3px solid var(--accent); background: rgba(26,107,90,0.06); }
+  .formula-row.hl-purple { border-left: 3px solid var(--purple); background: rgba(107,79,160,0.06); }
+  .fname { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+  .fexpr { font-family: 'Fira Code', monospace; font-size: 9.5px; color: var(--muted); margin-top: 3px; }
+  .fvalue {
+    font-family: 'Fira Code', monospace; font-size: 13px;
+    font-weight: 600; text-align: right; white-space: nowrap; flex-shrink: 0;
+  }
+  .fvalue.green  { color: var(--green); }
+  .fvalue.red    { color: var(--red); }
+  .fvalue.amber  { color: var(--amber); }
+  .fvalue.blue   { color: var(--accent); }
+  .fvalue.purple { color: var(--purple); }
+  .sep { height: 1px; background: var(--border); margin: 4px 0 8px; }
+
+  .tri-banner {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 4px 32px rgba(0,0,0,0.28);
+  }
+  .tri-zone { padding: 20px 18px; background: var(--card); }
+  .tri-zone:not(:last-child) { border-right: 1px solid var(--border); }
+  .tri-zone.zone-be     { background: linear-gradient(160deg, var(--card) 50%, rgba(180,83,9,0.07)); }
+  .tri-zone.zone-target { background: linear-gradient(160deg, var(--card) 50%, rgba(26,122,74,0.08)); }
+  .tri-zone.zone-sl     { background: linear-gradient(160deg, var(--card) 50%, rgba(192,57,43,0.07)); }
+  .zone-label { font-family: 'Fira Code', monospace; font-size: 9.5px; letter-spacing: 2.5px; text-transform: uppercase; margin-bottom: 8px; }
+  .zone-label.amber { color: var(--amber); }
+  .zone-label.green { color: var(--green); }
+  .zone-label.red   { color: var(--red); }
+  .zone-price { font-family: 'Fira Code', monospace; font-size: 21px; font-weight: 600; line-height: 1; }
+  .zone-price.amber { color: var(--amber); }
+  .zone-price.green { color: var(--green); }
+  .zone-price.red   { color: var(--red); }
+  .zone-pct { font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 500; color: var(--sub); margin-top: 4px; margin-bottom: 12px; }
+  .zone-div { height: 1px; margin-bottom: 10px; }
+  .zone-div.amber { background: rgba(180,83,9,0.3); }
+  .zone-div.green { background: rgba(26,122,74,0.3); }
+  .zone-div.red   { background: rgba(192,57,43,0.3); }
+  .zone-row { margin-bottom: 8px; }
+  .zone-row-lbl { font-family: 'Inter', sans-serif; font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin-bottom: 2px; }
+  .zone-row-val { font-family: 'Fira Code', monospace; font-size: 12.5px; font-weight: 600; }
+  .zone-row-val.amber { color: var(--amber); }
+  .zone-row-val.green { color: var(--green); }
+  .zone-row-val.red   { color: var(--red); }
+
+  .chart-outer { height: 300px; position: relative; }
+  canvas { width: 100% !important; height: 100% !important; }
+
+  .scenario-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-family: 'Inter', sans-serif; font-size: 12px; }
+  thead th {
+    text-align: left; padding: 9px 13px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+    text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border);
+  }
+  tbody td { padding: 10px 13px; border-bottom: 1px solid rgba(50,58,94,0.6); vertical-align: middle; font-weight: 500; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: rgba(0,0,0,0.02); }
+  .tag { display: inline-block; padding: 3px 9px; border-radius: 5px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+  .tag-gain { background: rgba(26,122,74,0.12);  color: var(--green); }
+  .tag-loss { background: rgba(192,57,43,0.12);  color: var(--red); }
+  .tag-be   { background: rgba(180,83,9,0.12);   color: var(--amber); }
+
+  .steps { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+  .step { background: var(--bg1); border: 1px solid var(--border); border-radius: 10px; padding: 18px; transition: border-color 0.2s, transform 0.2s; }
+  .step:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .step-num { font-family: 'Fira Code', monospace; font-size: 24px; font-weight: 600; color: var(--border2); line-height: 1; margin-bottom: 10px; }
+  .step h4 { font-size: 13.5px; font-weight: 700; margin-bottom: 7px; color: var(--ink); }
+  .step p  { font-size: 12px; color: var(--sub); line-height: 1.7; font-weight: 400; }
+
+  .right-col { display: flex; flex-direction: column; gap: 16px; }
+
+  @keyframes fadeUp { from{opacity:0;transform:translateY(14px);} to{opacity:1;transform:translateY(0);} }
+  .card, .tri-banner { animation: fadeUp 0.38s ease both; }
+  .right-col > *:nth-child(1) { animation-delay:0.05s; }
+  .right-col > *:nth-child(2) { animation-delay:0.10s; }
+  .right-col > *:nth-child(3) { animation-delay:0.15s; }
+  .right-col > *:nth-child(4) { animation-delay:0.20s; }
+
+  footer {
+    position: relative; z-index: 1;
+    margin-top: 48px; padding: 28px 24px 36px;
+    border-top: 1px solid var(--border); text-align: center;
+  }
+  .footer-inner { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; }
+  .footer-by { font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+  .footer-name {
+    font-size: 20px; font-weight: 800; letter-spacing: 0.5px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--purple) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  }
+  .footer-meta { font-family: 'Fira Code', monospace; font-size: 10px; color: var(--muted); letter-spacing: 1px; margin-top: 2px; }
+  .footer-dot { display: inline-block; width: 3px; height: 3px; background: var(--muted); border-radius: 50%; margin: 0 8px; vertical-align: middle; opacity: 0.6; }
+
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; }
+    .steps  { grid-template-columns: 1fr; }
+    .tri-banner { grid-template-columns: 1fr; }
+    .tri-zone:not(:last-child) { border-right: none; border-bottom: 1px solid var(--border); }
+    .header-top { flex-direction: column; }
+    .stock-strip { flex-direction: column; align-items: flex-start; }
+    .expiry-group { border-left: none; padding-left: 0; border-top: 1px solid var(--border); padding-top: 10px; width: 100%; }
+    .logo-area h1 { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-layer">
+  <div class="bg-dots"></div>
+  <div class="bg-lines"></div>
+</div>
+
+<div class="wrap">
+
+  <div class="header-top">
+    <div class="logo-area">
+      <h1>Covered Call Analyzer</h1>
+      <div class="tagline">NSE · BSE · F&amp;O · Equity · Indian Rupee</div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+      <div class="badge-chip"><span class="dot"></span> Live Calculator</div>
+      <div style="font-family:'Fira Code',monospace;font-size:10px;color:var(--muted);">Income Generation Strategy</div>
+    </div>
+  </div>
+
+  <div class="stock-strip">
+    <div class="strip-label">Stock / Symbol</div>
+    <input type="text" id="stockName" placeholder="e.g.  RELIANCE · TCS · INFY" maxlength="30">
+    <div class="expiry-group">
+      <div class="strip-label">Call Expiry</div>
+      <input type="date" id="expiryDate">
+    </div>
+  </div>
+
+  <div class="layout">
+
+    <!-- LEFT -->
+    <div>
+      <div class="card">
+        <div class="sec-title">Position Inputs</div>
+
+        <div class="field">
+          <label>Stock Entry / Cost Basis (C2)</label>
+          <div class="field-row"><span class="pfx">₹</span><input type="number" id="C2" value="1500" min="1" step="0.05"></div>
+        </div>
+        <div class="field">
+          <label>Lot Size / Qty (C3)</label>
+          <div class="field-row"><span class="pfx">#</span><input type="number" id="C3" value="100" min="1" step="1"></div>
+        </div>
+        <div class="field">
+          <label>Call Strike Price (C4)</label>
+          <div class="field-row"><span class="pfx">₹</span><input type="number" id="C4" value="1600" min="1" step="0.05"></div>
+        </div>
+        <div class="field">
+          <label>Call Premium Received (C5)</label>
+          <div class="field-row"><span class="pfx">₹</span><input type="number" id="C5" value="40" min="0.05" step="0.05"></div>
+        </div>
+        <div class="field">
+          <label>Dividend Expected (C6) — optional</label>
+          <div class="field-row"><span class="pfx">₹</span><input type="number" id="C6" value="0" min="0" step="0.05"></div>
+        </div>
+        <div class="field">
+          <label>Target Exit Price (C7)</label>
+          <div class="field-row"><span class="pfx">₹</span><input type="number" id="C7" value="1700" min="1" step="0.05"></div>
+        </div>
+        <div class="field">
+          <label>Stop Loss Price (C8)</label>
+          <div class="field-row"><span class="pfx">₹</span><input type="number" id="C8" value="1380" min="1" step="0.05"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title">Brokerage &amp; Charges</div>
+
+        <div class="field">
+          <label>Broker Type</label>
+          <div class="field-row" style="padding:0;">
+            <select id="brokerType" style="flex:1;border:none;outline:none;background:#fffdf8;font-family:'Inter',sans-serif;font-size:13px;font-weight:600;color:#1e1c18;padding:10px 36px 10px 14px;cursor:pointer;appearance:none;-webkit-appearance:none;background-image:url('data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%226%22 viewBox=%220 0 10 6%22><path d=%22M1 1l4 4 4-4%22 stroke=%22%231a6b5a%22 stroke-width=%221.5%22 fill=%22none%22 stroke-linecap=%22round%22/></svg>');background-repeat:no-repeat;background-position:right 12px center;" onchange="applyBrokerPreset()">
+              <option value="flat20">Flat ₹20 (Zerodha / Groww / Upstox)</option>
+              <option value="pct">Percentage — Full Service</option>
+              <option value="zero">Zero Brokerage</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Stock Buy Brokerage (flat ₹ or %)</label>
+          <div class="field-row" style="gap:0;">
+            <span class="pfx">₹/%</span>
+            <input type="number" id="brk_stock_buy" value="20" min="0" step="0.01">
+            <select id="brk_stock_buy_type" style="background:#edeae2;border:none;border-left:1px solid #ddd8cc;outline:none;font-family:'Inter',sans-serif;font-size:12px;font-weight:600;color:#1e1c18;padding:0 10px;cursor:pointer;appearance:none;-webkit-appearance:none;min-width:72px;">
+              <option value="flat">₹ flat</option>
+              <option value="pct">% of val</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Stock Sell Brokerage (flat ₹ or %)</label>
+          <div class="field-row" style="gap:0;">
+            <span class="pfx">₹/%</span>
+            <input type="number" id="brk_stock_sell" value="20" min="0" step="0.01">
+            <select id="brk_stock_sell_type" style="background:#edeae2;border:none;border-left:1px solid #ddd8cc;outline:none;font-family:'Inter',sans-serif;font-size:12px;font-weight:600;color:#1e1c18;padding:0 10px;cursor:pointer;appearance:none;-webkit-appearance:none;min-width:72px;">
+              <option value="flat">₹ flat</option>
+              <option value="pct">% of val</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Option Sell Brokerage (flat ₹ or %)</label>
+          <div class="field-row" style="gap:0;">
+            <span class="pfx">₹/%</span>
+            <input type="number" id="brk_opt_sell" value="20" min="0" step="0.01">
+            <select id="brk_opt_sell_type" style="background:#edeae2;border:none;border-left:1px solid #ddd8cc;outline:none;font-family:'Inter',sans-serif;font-size:12px;font-weight:600;color:#1e1c18;padding:0 10px;cursor:pointer;appearance:none;-webkit-appearance:none;min-width:72px;">
+              <option value="flat">₹ flat</option>
+              <option value="pct">% of val</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Option Buy-back Brokerage (flat ₹ or %)</label>
+          <div class="field-row" style="gap:0;">
+            <span class="pfx">₹/%</span>
+            <input type="number" id="brk_opt_buy" value="20" min="0" step="0.01">
+            <select id="brk_opt_buy_type" style="background:#edeae2;border:none;border-left:1px solid #ddd8cc;outline:none;font-family:'Inter',sans-serif;font-size:12px;font-weight:600;color:#1e1c18;padding:0 10px;cursor:pointer;appearance:none;-webkit-appearance:none;min-width:72px;">
+              <option value="flat">₹ flat</option>
+              <option value="pct">% of val</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Statutory charges (read-only, auto-computed) -->
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+          <div style="font-family:'Fira Code',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:10px;">Statutory Charges (NSE defaults)</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;justify-content:space-between;font-family:'Fira Code',monospace;font-size:10px;">
+              <span style="color:var(--sub)">STT — Stock Buy (delivery)</span><span style="color:var(--muted)">0.1%</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-family:'Fira Code',monospace;font-size:10px;">
+              <span style="color:var(--sub)">STT — Stock Sell (delivery)</span><span style="color:var(--muted)">0.1%</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-family:'Fira Code',monospace;font-size:10px;">
+              <span style="color:var(--sub)">STT — Option Sell (on premium)</span><span style="color:var(--muted)">0.0625%</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-family:'Fira Code',monospace;font-size:10px;">
+              <span style="color:var(--sub)">Exchange Txn Charge (NSE)</span><span style="color:var(--muted)">0.00297%</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-family:'Fira Code',monospace;font-size:10px;">
+              <span style="color:var(--sub)">SEBI Fees</span><span style="color:var(--muted)">₹10 / crore</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-family:'Fira Code',monospace;font-size:10px;">
+              <span style="color:var(--sub)">Stamp Duty (buy side)</span><span style="color:var(--muted)">0.015%</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-family:'Fira Code',monospace;font-size:10px;">
+              <span style="color:var(--sub)">GST on Brokerage + Charges</span><span style="color:var(--muted)">18%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title">Computed Values</div>
+        <div class="formula-block">
+
+          <div class="formula-row hl-amber">
+            <div><div class="fname">Total Investment</div><div class="fexpr">= C2 × C3</div></div>
+            <div class="fvalue amber" id="totalInvestment">—</div>
+          </div>
+          <div class="formula-row hl-green">
+            <div><div class="fname">Total Premium Collected</div><div class="fexpr">= C5 × C3</div></div>
+            <div class="fvalue green" id="totalPremium">—</div>
+          </div>
+          <div class="formula-row hl-red">
+            <div><div class="fname">Total Brokerage &amp; Charges</div><div class="fexpr">Brokerage + STT + Txn + SEBI + Stamp + GST</div></div>
+            <div class="fvalue red" id="totalCharges">—</div>
+          </div>
+          <div class="formula-row hl-amber">
+            <div><div class="fname">Effective Cost Basis / B-E</div><div class="fexpr">= C2 − C5 − C6 + charges/qty</div></div>
+            <div class="fvalue amber" id="breakEven">—</div>
+          </div>
+          <div class="formula-row hl-green">
+            <div><div class="fname">Max Profit after Charges</div><div class="fexpr">= (C4 − C2 + C5 + C6) × C3 − charges</div></div>
+            <div class="fvalue green" id="maxProfit">—</div>
+          </div>
+          <div class="formula-row hl-red">
+            <div><div class="fname">Max Risk after Charges</div><div class="fexpr">= (C2 − C5 − C6) × C3 + charges</div></div>
+            <div class="fvalue red" id="maxRisk">—</div>
+          </div>
+
+          <div class="sep"></div>
+
+          <div class="formula-row hl-green">
+            <div><div class="fname">Target Net Profit (after charges)</div><div class="fexpr">= P&amp;L at min(C7,C4) − total charges</div></div>
+            <div class="fvalue green" id="targetGross">—</div>
+          </div>
+          <div class="formula-row hl-blue">
+            <div><div class="fname">Target Return %</div><div class="fexpr">= Target Net ÷ Investment</div></div>
+            <div class="fvalue blue" id="targetReturn">—</div>
+          </div>
+          <div class="formula-row hl-blue">
+            <div><div class="fname">Premium Yield % (net)</div><div class="fexpr">= (Premium − charges) ÷ C2 × 100</div></div>
+            <div class="fvalue blue" id="premiumYield">—</div>
+          </div>
+          <div class="formula-row hl-purple">
+            <div><div class="fname">Risk / Reward Ratio</div><div class="fexpr">= Max Risk ÷ Max Profit</div></div>
+            <div class="fvalue purple" id="riskReward">—</div>
+          </div>
+
+          <div class="sep"></div>
+
+          <div class="formula-row hl-red">
+            <div><div class="fname">Stop Loss P&amp;L (after charges)</div><div class="fexpr">= P&amp;L at C8 − total charges</div></div>
+            <div class="fvalue red" id="slPL">—</div>
+          </div>
+          <div class="formula-row hl-red">
+            <div><div class="fname">Stop Loss Loss %</div><div class="fexpr">= SL Net P&amp;L ÷ Total Investment</div></div>
+            <div class="fvalue red" id="slPct">—</div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="right-col">
+
+      <div class="tri-banner">
+        <div class="tri-zone zone-be">
+          <div class="zone-label amber">⚖ Break-Even</div>
+          <div class="zone-price amber" id="beBannerPrice">—</div>
+          <div class="zone-pct" id="beBannerPct">—</div>
+          <div class="zone-div amber"></div>
+          <div class="zone-row">
+            <div class="zone-row-lbl">Effective Cost Basis</div>
+            <div class="zone-row-val amber" id="beBannerCost">—</div>
+          </div>
+          <div class="zone-row">
+            <div class="zone-row-lbl">Total Charges</div>
+            <div class="zone-row-val amber" id="beBannerCharges">—</div>
+          </div>
+          <div class="zone-row">
+            <div class="zone-row-lbl">Net P&amp;L at B/E</div>
+            <div class="zone-row-val amber">₹ 0.00</div>
+          </div>
+        </div>
+        <div class="tri-zone zone-target">
+          <div class="zone-label green">🎯 Strike / Max Profit</div>
+          <div class="zone-price green" id="tBannerPrice">—</div>
+          <div class="zone-pct" id="tBannerPct">—</div>
+          <div class="zone-div green"></div>
+          <div class="zone-row">
+            <div class="zone-row-lbl">Max Profit if Assigned</div>
+            <div class="zone-row-val green" id="tBannerGross">—</div>
+          </div>
+          <div class="zone-row">
+            <div class="zone-row-lbl">Premium Yield · Return</div>
+            <div class="zone-row-val green" id="tBannerNet">—</div>
+          </div>
+        </div>
+        <div class="tri-zone zone-sl">
+          <div class="zone-label red">🛑 Stop Loss</div>
+          <div class="zone-price red" id="slBannerPrice">—</div>
+          <div class="zone-pct" id="slBannerPct">—</div>
+          <div class="zone-div red"></div>
+          <div class="zone-row">
+            <div class="zone-row-lbl">Net Loss at SL</div>
+            <div class="zone-row-val red" id="slBannerLoss">—</div>
+          </div>
+          <div class="zone-row">
+            <div class="zone-row-lbl">Premium Saves · Loss %</div>
+            <div class="zone-row-val red" id="slBannerSave">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title">P&amp;L at Expiry</div>
+        <div class="chart-outer"><canvas id="chart"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title">Scenario Analysis</div>
+        <div class="scenario-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Price at Expiry</th><th>Change %</th>
+                <th>Stock P&amp;L</th><th>Call Impact</th>
+                <th>Charges</th><th>Net P&amp;L</th><th>Result</th>
+              </tr>
+            </thead>
+            <tbody id="tBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title">Strategy Logic</div>
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">01</div>
+            <h4>Own the Stock</h4>
+            <p>Hold shares in delivery. Your stock position is the collateral — no naked exposure.</p>
+          </div>
+          <div class="step">
+            <div class="step-num">02</div>
+            <h4>Sell Call Option</h4>
+            <p>Collect premium by selling an OTM call. Premium immediately reduces your effective cost basis.</p>
+          </div>
+          <div class="step">
+            <div class="step-num">03</div>
+            <h4>Capped Upside</h4>
+            <p>If stock rises above strike, shares get called away at strike. Max profit = (Strike − Entry + Premium) × Qty.</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="footer-inner">
+    <div class="footer-by">Developed &amp; Designed by</div>
+    <div class="footer-name">Shamsudeen EP</div>
+    <div class="footer-meta">
+      Covered Call Analyzer
+      <span class="footer-dot"></span>
+      INR · NSE / BSE
+      <span class="footer-dot"></span>
+      Options Strategy Tool
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  const numIds = ['C2','C3','C4','C5','C6','C7','C8',
+                  'brk_stock_buy','brk_stock_sell','brk_opt_sell','brk_opt_buy'];
+  const get = id => parseFloat(document.getElementById(id).value) || 0;
+
+  function inr(n) {
+    const abs = Math.abs(n);
+    const s = abs.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (n < 0 ? '−₹' : '₹') + s;
+  }
+  function fmtPct(n) { return (n >= 0 ? '+' : '') + n.toFixed(2) + '%'; }
+
+  let myChart = null;
+
+  // ── Broker preset ──────────────────────────────────────────────────────────
+  function applyBrokerPreset() {
+    const type = document.getElementById('brokerType').value;
+    const setF = (id, v, t) => {
+      document.getElementById(id).value = v;
+      document.getElementById(id + '_type').value = t;
+    };
+    if (type === 'flat20') {
+      setF('brk_stock_buy','20','flat'); setF('brk_stock_sell','20','flat');
+      setF('brk_opt_sell','20','flat');  setF('brk_opt_buy','20','flat');
+    } else if (type === 'pct') {
+      setF('brk_stock_buy','0.3','pct'); setF('brk_stock_sell','0.3','pct');
+      setF('brk_opt_sell','0.3','pct');  setF('brk_opt_buy','0.3','pct');
+    } else if (type === 'zero') {
+      setF('brk_stock_buy','0','flat'); setF('brk_stock_sell','0','flat');
+      setF('brk_opt_sell','0','flat');  setF('brk_opt_buy','0','flat');
+    }
+    update();
+  }
+
+  // ── Brokerage amount calculator ────────────────────────────────────────────
+  function brkAmt(id, turnover) {
+    const val  = get(id);
+    const type = document.getElementById(id + '_type').value;
+    return type === 'pct' ? turnover * val / 100 : val;
+  }
+
+  // ── NSE Statutory charges ──────────────────────────────────────────────────
+  // Returns total statutory charges for one side (delivery or F&O options)
+  // side: 'eq_buy' | 'eq_sell' | 'opt_sell' | 'opt_buy_back'
+  // turnover = price × qty  (for eq), premium × qty (for options)
+  function statutory(side, turnover) {
+    const STT_EQ   = 0.001;          // 0.1% both sides delivery
+    const STT_OPT  = 0.000625;       // 0.0625% sell side on premium
+    const ETC_EQ   = 0.0000297;      // NSE equity delivery
+    const ETC_OPT  = 0.0000297;      // NSE F&O (approx same)
+    const SEBI     = 0.000001;       // ₹10 per crore = 0.000001 × turnover
+    const STAMP_BUY= 0.00015;        // 0.015% on buy
+
+    let stt = 0, etc = 0, stamp = 0;
+    if (side === 'eq_buy')        { stt = turnover * STT_EQ;  etc = turnover * ETC_EQ;  stamp = turnover * STAMP_BUY; }
+    if (side === 'eq_sell')       { stt = turnover * STT_EQ;  etc = turnover * ETC_EQ; }
+    if (side === 'opt_sell')      { stt = turnover * STT_OPT; etc = turnover * ETC_OPT; }
+    if (side === 'opt_buy_back')  { etc = turnover * ETC_OPT; stamp = turnover * STAMP_BUY; }
+
+    const sebi  = turnover * SEBI;
+    const base  = stt + etc + sebi + stamp;
+    const gstBase = base; // GST also on brokerage — computed outside
+    return { stt, etc, sebi, stamp, base };
+  }
+
+  // ── Total charges for the full covered-call trade lifecycle ────────────────
+  // Leg 1: Buy stock (equity delivery)
+  // Leg 2: Sell call option (on premium)
+  // Leg 3: Either stock is called away (sell stock) OR buy back call option
+  //        For a "normal" scenario we compute charges for stock sell exit + opt expiry
+  //        Worst case: stock sell + opt buy-back if exiting early
+  // We compute two charge totals:
+  //   chargesToOpen   = buy stock + sell call
+  //   chargesAssigned = sell stock (if assigned)
+  //   chargesSellOnly = sell stock (if not assigned / exiting)
+  //   chargesBuyBack  = buy back call (if closing early)
+  // For max-profit / target / banner we use: chargesToOpen + chargesAssigned
+  // For scenario table we use: chargesToOpen + chargesAssigned (if assigned) or chargesToOpen + chargesSellOnly
+  function calcCharges(C2, C3, C4, C5, P_exit, isAssigned) {
+    const stockBuyTurn  = C2 * C3;
+    const optSellTurn   = C5 * C3;
+    const stockSellTurn = (isAssigned ? C4 : P_exit) * C3;
+
+    // Brokerage legs
+    const brkStockBuy  = brkAmt('brk_stock_buy',  stockBuyTurn);
+    const brkStockSell = brkAmt('brk_stock_sell',  stockSellTurn);
+    const brkOptSell   = brkAmt('brk_opt_sell',    optSellTurn);
+
+    // Statutory
+    const s1 = statutory('eq_buy',   stockBuyTurn);
+    const s2 = statutory('eq_sell',  stockSellTurn);
+    const s3 = statutory('opt_sell', optSellTurn);
+
+    // Brokerage sum (before GST)
+    const brkTotal = brkStockBuy + brkStockSell + brkOptSell;
+    // GST 18% on brokerage + exchange txn charges
+    const gstBase = brkTotal + s1.etc + s2.etc + s3.etc;
+    const gst = gstBase * 0.18;
+
+    const total = brkTotal + s1.base + s2.base + s3.base + gst;
+    return total;
+  }
+
+  // Net P&L = gross P&L − charges
+  // Gross: (min(P, C4) − C2 + C5 + C6) × C3
+  function netAtPrice(P, C2, C3, C4, C5, C6, charges) {
+    const gross = (Math.min(P, C4) - C2 + C5 + C6) * C3;
+    return gross - charges;
+  }
+
+  function update() {
+    const C2 = get('C2'), C3 = get('C3'), C4 = get('C4'),
+          C5 = get('C5'), C6 = get('C6'),
+          C7 = get('C7'), C8 = get('C8');
+
+    const totalInvestment = C2 * C3;
+    const totalPremium    = C5 * C3;
+
+    // Charges for full lifecycle (buy stock + sell call + sell stock at exit)
+    const chargesMaxProfit = calcCharges(C2, C3, C4, C5, C4, true);    // assigned at strike
+    const chargesAtTarget  = calcCharges(C2, C3, C4, C5, Math.min(C7, C4), C7 >= C4);
+    const chargesAtSL      = calcCharges(C2, C3, C4, C5, C8, false);
+
+    // Use assigned charges as "standard" full-round-trip cost to display
+    const totalCharges = chargesMaxProfit;
+
+    // Gross P&L at key prices
+    const grossMaxProfit = (C4 - C2 + C5 + C6) * C3;
+    const grossAtTarget  = (Math.min(C7, C4) - C2 + C5 + C6) * C3;
+    const grossAtSL      = (C8 - C2 + C5 + C6) * C3;  // C8 < C4 so min(C8,C4)=C8
+
+    const maxProfit = grossMaxProfit - chargesMaxProfit;
+    const maxRisk   = (C2 - C5 - C6) * C3 + chargesMaxProfit;  // stock → 0, worst case
+    const targetNet = grossAtTarget  - chargesAtTarget;
+    const slNet     = grossAtSL      - chargesAtSL;
+
+    // Break-even: stock price where net = 0
+    // gross = (P - C2 + C5 + C6) * C3 [P < C4], solve for P:
+    // P = C2 - C5 - C6 + chargesMaxProfit/C3
+    const breakEven = C3 > 0 ? C2 - C5 - C6 + chargesMaxProfit / C3 : C2 - C5 - C6;
+
+    const targetRetPct    = totalInvestment > 0 ? (targetNet / totalInvestment) * 100 : 0;
+    const premiumNetYield = C2 > 0 && C3 > 0 ? ((totalPremium - chargesMaxProfit) / (C2 * C3)) * 100 : 0;
+    const riskReward      = maxProfit > 0 ? maxRisk / maxProfit : 0;
+    const slPctVal        = totalInvestment > 0 ? (slNet / totalInvestment) * 100 : 0;
+
+    // Left panel
+    document.getElementById('totalInvestment').textContent = inr(totalInvestment);
+    document.getElementById('totalPremium').textContent    = inr(totalPremium);
+    document.getElementById('totalCharges').textContent    = inr(totalCharges);
+    document.getElementById('breakEven').textContent       = inr(breakEven);
+    document.getElementById('maxProfit').textContent       = inr(maxProfit);
+    document.getElementById('maxRisk').textContent         = inr(maxRisk);
+    document.getElementById('targetGross').textContent     = inr(targetNet);
+    document.getElementById('targetReturn').textContent    = fmtPct(targetRetPct);
+    document.getElementById('premiumYield').textContent    = fmtPct(premiumNetYield);
+    document.getElementById('riskReward').textContent      = riskReward.toFixed(2) + 'x';
+    document.getElementById('slPL').textContent            = inr(slNet);
+    document.getElementById('slPct').textContent           = fmtPct(slPctVal);
+
+    // Banner
+    const bePct = C2 > 0 ? ((breakEven - C2) / C2 * 100) : 0;
+    const stPct = C2 > 0 ? ((C4 - C2) / C2 * 100) : 0;
+    const sPct  = C2 > 0 ? ((C8 - C2) / C2 * 100) : 0;
+
+    document.getElementById('beBannerPrice').textContent   = inr(breakEven);
+    document.getElementById('beBannerPct').textContent     = fmtPct(bePct) + ' from entry';
+    document.getElementById('beBannerCost').textContent    = inr(breakEven * C3);
+    document.getElementById('beBannerCharges').textContent = inr(totalCharges);
+
+    document.getElementById('tBannerPrice').textContent    = inr(C4);
+    document.getElementById('tBannerPct').textContent      = fmtPct(stPct) + ' from entry';
+    document.getElementById('tBannerGross').textContent    = inr(maxProfit);
+    document.getElementById('tBannerNet').textContent      = fmtPct(premiumNetYield) + ' yield · ' + fmtPct(targetRetPct);
+
+    document.getElementById('slBannerPrice').textContent   = inr(C8);
+    document.getElementById('slBannerPct').textContent     = fmtPct(sPct) + ' from entry';
+    document.getElementById('slBannerLoss').textContent    = inr(slNet);
+    document.getElementById('slBannerSave').textContent    = inr(totalPremium) + ' offset · ' + fmtPct(slPctVal);
+
+    // Chart — show net-of-charges curve
+    const lo = Math.min(C2 * 0.60, C8 * 0.90);
+    const hi = Math.max(C2 * 1.50, C4 * 1.18);
+    const pts = 120, cL = [], uk = [], hg = [];
+    for (let i = 0; i <= pts; i++) {
+      const P = lo + (hi - lo) * i / pts;
+      cL.push(P);
+      const chg = calcCharges(C2, C3, C4, C5, P, P >= C4);
+      uk.push((P - C2) * C3);                                   // unhedged gross
+      hg.push((Math.min(P, C4) - C2 + C5 + C6) * C3 - chg);   // covered call net
+    }
+
+    const ctx = document.getElementById('chart').getContext('2d');
+    if (myChart) myChart.destroy();
+
+    myChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: cL,
+        datasets: [
+          {
+            label: 'Unhedged (no call)',
+            data: cL.map((p,i) => ({x:p, y:uk[i]})),
+            borderColor: 'rgba(90,86,80,0.25)', borderWidth: 1.5,
+            borderDash: [5,4], pointRadius: 0, fill: false, tension: 0.1
+          },
+          {
+            label: 'Covered Call (net of charges)',
+            data: cL.map((p,i) => ({x:p, y:hg[i]})),
+            borderColor: '#1a6b5a', borderWidth: 2.5, pointRadius: 0,
+            fill: {target:{value:0}, above:'rgba(52,201,122,0.09)', below:'rgba(240,82,82,0.09)'},
+            tension: 0.1
+          },
+          {
+            label: '⚖ Break-Even',
+            data: [{x: breakEven, y: 0}],
+            borderColor: '#b45309', backgroundColor: '#b45309',
+            pointRadius: 8, pointHoverRadius: 10, pointStyle: 'rectRot', showLine: false
+          },
+          {
+            label: '🎯 Strike / Max Profit',
+            data: [{x: C4, y: maxProfit}],
+            borderColor: '#1a7a4a', backgroundColor: '#1a7a4a',
+            pointRadius: 9, pointHoverRadius: 11, pointStyle: 'star', showLine: false
+          },
+          {
+            label: '🛑 Stop Loss',
+            data: [{x: C8, y: slNet}],
+            borderColor: '#c0392b', backgroundColor: '#c0392b',
+            pointRadius: 8, pointHoverRadius: 10, pointStyle: 'triangle', showLine: false
+          },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation:{ duration:300 },
+        interaction: { mode:'index', intersect:false },
+        plugins: {
+          legend: { labels:{ color:'#5a5650', font:{family:'Fira Code',size:10}, boxWidth:14, padding:14 } },
+          tooltip: {
+            backgroundColor:'#ffffff', borderColor:'#ddd8cc', borderWidth:1,
+            titleColor:'#5a5650', bodyColor:'#1e1c18',
+            titleFont:{family:'Fira Code',size:10}, bodyFont:{family:'Fira Code',size:11},
+            callbacks: {
+              title: items => `Stock @ ₹${parseFloat(items[0].label).toFixed(2)}`,
+              label: item => {
+                const v = item.raw.y;
+                return ` ${item.dataset.label}: ${v>=0?'+':'−'}₹${Math.abs(v).toLocaleString('en-IN',{maximumFractionDigits:0})}`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            type:'linear',
+            title:{display:true,text:'Stock Price at Expiry (₹)',color:'#9a9488',font:{family:'Fira Code',size:10}},
+            ticks:{color:'#9a9488',font:{family:'Fira Code',size:9},maxTicksLimit:9,callback:v=>'₹'+Number(v).toFixed(0)},
+            grid:{color:'rgba(0,0,0,0.06)'}, border:{color:'#ddd8cc'}
+          },
+          y: {
+            title:{display:true,text:'Net P&L after charges (₹)',color:'#9a9488',font:{family:'Fira Code',size:10}},
+            ticks:{color:'#9a9488',font:{family:'Fira Code',size:9},callback:v=>(v>=0?'+₹':'−₹')+Math.abs(v).toLocaleString('en-IN')},
+            grid:{color:function(ctx){return ctx.tick&&ctx.tick.value===0?'#c8c2b4':'rgba(0,0,0,0.06)';}}, border:{color:'#ddd8cc'}
+          }
+        }
+      }
+    });
+
+    // Scenario Table
+    const basePcts = [-20,-15,-10,-5,-3,0,3,5,10,15,20];
+    const stPctN = C2 > 0 ? ((C4-C2)/C2*100) : 0;
+    const sPctN  = C2 > 0 ? ((C8-C2)/C2*100) : 0;
+    const bePctN = C2 > 0 ? ((breakEven-C2)/C2*100) : 0;
+
+    let rows = basePcts.map(p=>({p,isSTR:false,isSL:false,isBE:false}));
+    const pushIfNew = (val, key) => {
+      if (!rows.some(r=>Math.abs(r.p-val)<0.5)) rows.push({p:val,isSTR:false,isSL:false,isBE:false,[key]:true});
+      else rows = rows.map(r=>Math.abs(r.p-val)<0.5?{...r,[key]:true}:r);
+    };
+    pushIfNew(stPctN,'isSTR');
+    pushIfNew(sPctN,'isSL');
+    pushIfNew(bePctN,'isBE');
+    rows.sort((a,b)=>a.p-b.p);
+
+    const tbody = document.getElementById('tBody');
+    tbody.innerHTML = '';
+    rows.forEach(({p:rp,isSTR,isSL,isBE}) => {
+      const P        = C2 * (1 + rp/100);
+      const stPL     = (P - C2) * C3;
+      const callImp  = P > C4 ? -(P - C4)*C3 : 0;
+      const isCapped = P > C4;
+      const chg      = calcCharges(C2, C3, C4, C5, P, isCapped);
+      const gross    = (Math.min(P, C4) - C2 + C5 + C6) * C3;
+      const net      = gross - chg;
+      const sign     = rp >= 0 ? '+' : '';
+      const out      = net > 1 ? ['GAIN','tag-gain'] : net < -1 ? ['LOSS','tag-loss'] : ['B/E','tag-be'];
+
+      const tr = document.createElement('tr');
+      if      (isSTR) tr.style.cssText = 'background:rgba(26,122,74,0.08);font-weight:700;';
+      else if (isSL)  tr.style.cssText = 'background:rgba(192,57,43,0.07);font-weight:700;';
+      else if (isBE)  tr.style.cssText = 'background:rgba(180,83,9,0.07);font-weight:700;';
+
+      const badges = [
+        isSTR ? '<span style="font-family:Fira Code,monospace;font-size:8px;background:#1a7a4a;color:#ffffff;padding:1px 6px;border-radius:3px;margin-left:5px;font-weight:700;">STRIKE</span>' : '',
+        isSL  ? '<span style="font-family:Fira Code,monospace;font-size:8px;background:#c0392b;color:#fff;padding:1px 6px;border-radius:3px;margin-left:5px;font-weight:700;">STOP LOSS</span>' : '',
+        isBE  ? '<span style="font-family:Fira Code,monospace;font-size:8px;background:#b45309;color:#ffffff;padding:1px 6px;border-radius:3px;margin-left:5px;font-weight:700;">B/E</span>' : '',
+      ].join('');
+
+      const callDisplay = isCapped
+        ? `<span style="color:#c0392b">${inr(callImp)}</span><span style="font-size:8px;color:var(--muted);margin-left:4px;">(capped)</span>`
+        : `<span style="color:var(--muted)">—</span>`;
+
+      tr.innerHTML = `
+        <td>₹${P.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}${badges}</td>
+        <td style="color:${rp>0?'#3dd68c':rp<0?'#ff6b6b':'#9aa5cc'}">${sign}${rp.toFixed(1)}%</td>
+        <td style="color:${stPL>=0?'#3dd68c':'#ff6b6b'}">${inr(stPL)}</td>
+        <td>${callDisplay}</td>
+        <td style="color:var(--red)">${inr(chg)}</td>
+        <td style="color:${net>0?'#3dd68c':net<-1?'#ff6b6b':'#ffb84d'};font-weight:600">${inr(net)}</td>
+        <td><span class="tag ${out[1]}">${out[0]}</span></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // Default expiry = 30 days from today
+  const d = new Date(); d.setDate(d.getDate()+30);
+  document.getElementById('expiryDate').value = d.toISOString().split('T')[0];
+
+  numIds.forEach(id => document.getElementById(id).addEventListener('input', update));
+  ['brk_stock_buy_type','brk_stock_sell_type','brk_opt_sell_type','brk_opt_buy_type']
+    .forEach(id => document.getElementById(id).addEventListener('change', update));
+  update();
+</script>
+</body>
+</html>
